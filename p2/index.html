@@ -158,7 +158,7 @@
                     return;
                 }
 
-                const url = new URL('/', window.location.origin);
+                const url = new URL('../', window.location.href);
                 url.searchParams.set('variant', 'p2');
                 url.searchParams.set('condition', code);
                 window.location.replace(url.toString());
