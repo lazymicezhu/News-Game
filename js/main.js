@@ -214,8 +214,6 @@ function applyStaticText() {
     const loadingEl = document.querySelector('#app .loading');
     const introTitle = document.querySelector('.intro-title');
     const introText = document.querySelector('.intro-text');
-    const introNameLabel = document.querySelector('label[for="player-name-input"]');
-    const introInput = document.getElementById('player-name-input');
     const introBtn = document.getElementById('intro-start-btn');
     const statsTitle = document.querySelector('.stats-title');
     const statsReporter = document.getElementById('stats-label-reporter');
@@ -232,13 +230,8 @@ function applyStaticText() {
     if (boardSub) boardSub.textContent = t('liveBoardSub');
     if (languageLabel) languageLabel.textContent = t('languageLabel');
     if (loadingEl) loadingEl.textContent = t('loading');
-    if (introTitle) introTitle.textContent = t('introTitle');
-    // Keep intro rich text authored in HTML; avoid overriding with plain text.
-    if (introText && !introText.dataset.staticIntroBound) {
-        introText.dataset.staticIntroBound = '1';
-    }
-    if (introNameLabel) introNameLabel.textContent = t('introNameLabel');
-    if (introInput) introInput.placeholder = t('introNamePlaceholder');
+    if (introTitle) introTitle.textContent = t('gameTitle');
+    if (introText) introText.textContent = t('introBody');
     if (introBtn) introBtn.textContent = t('introStart');
     if (statsTitle) statsTitle.textContent = t('statsTitle');
     if (statsReporter) statsReporter.textContent = t('statsReporter');
@@ -489,18 +482,9 @@ function init() {
     updateStatsPanel();
 
     const introModal = document.getElementById('intro-modal');
-    const experimentCodeInput = document.getElementById('experiment-code-input');
-    const introInput = document.getElementById('player-name-input');
-    const introStepName = document.getElementById('intro-step-name');
     const introBtn = document.getElementById('intro-start-btn');
 
-    if (experimentCodeInput) {
-        experimentCodeInput.addEventListener('input', () => {
-            experimentCodeInput.value = experimentCodeInput.value.replace(/[^\d]/g, '').slice(0, 1);
-        });
-    }
-
-    const startGame = async (playerName, forcedVariant, forcedComboCode) => {
+    const startGame = async () => {
         if (introBtn) {
             introBtn.disabled = true;
         }
@@ -512,8 +496,8 @@ function init() {
         resetStatsFinalization();
         const mergedScenes = await prepareOverrides();
         const aiConfigured = await isAiConfigured();
-        const assignment = decideExperimentAssignment({ forcedVariant, forcedComboCode, aiConfigured });
-        const effectiveAiEnabled = !!assignment.aiEnabled;
+        // 主分支不分实验组：配置了 AI 就启用（实验编号分组见 experiment 分支）
+        const effectiveAiEnabled = !!aiConfigured;
         gameState.setAiEnabled(effectiveAiEnabled);
 
         const readingAssignmentData = null;
@@ -521,9 +505,6 @@ function init() {
         await playPreludeInterlude();
         // 初始化游戏路由
         gameRouter.init(mergedScenes, 'tutorial_intro');
-        if (playerName) {
-            gameState.setPlayerName(playerName);
-        }
         gameState.setWildfireFamiliarity('');
         gameState.setPreSurvey({});
         gameState.setReadingAssignment(readingAssignmentData);
@@ -531,9 +512,6 @@ function init() {
         gameState.setRewardInfo(null);
         gameState.setStudyVariant(studyVariant.key);
         gameState.setAiEnabled(effectiveAiEnabled);
-        if (forcedVariant) {
-            gameState.setPlayerName(forcedVariant);
-        }
         gameState.setAiConfigured(aiConfigured);
         gameRouter.rerenderCurrent();
         gameState.startSession();
@@ -547,29 +525,7 @@ function init() {
     };
 
     if (introBtn) {
-        introBtn.addEventListener('click', () => {
-            const experimentCode = experimentCodeInput ? experimentCodeInput.value.trim() : '';
-            const rawName = introInput ? introInput.value.trim() : '';
-            if (!getForcedComboByCode(experimentCode)) {
-                if (experimentCodeInput) {
-                    experimentCodeInput.focus();
-                }
-                window.alert('请输入有效的实验编号。');
-                return;
-            }
-            if (!rawName) {
-                if (introInput) {
-                    introInput.focus();
-                }
-                return;
-            }
-            const upper = rawName.toUpperCase();
-            let forcedVariant = null;
-            if (upper === 'AI') forcedVariant = 'AI';
-            if (upper === 'NORMAL') forcedVariant = 'NORMAL';
-            const name = forcedVariant ? '' : rawName;
-            startGame(name, forcedVariant, experimentCode);
-        });
+        introBtn.addEventListener('click', () => startGame());
     }
     console.log('🎮 Newsgame 已启动');
     console.log('💡 提示: 在结束场景按 R 键可快速重新开始');
