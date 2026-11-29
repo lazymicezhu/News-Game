@@ -1,0 +1,5 @@
+{
+  "baseUrl": "https://your-api-endpoint.example.com",
+  "apiKey": "YOUR_API_KEY",
+  "model": "gpt-4o-mini"
+}
