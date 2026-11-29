@@ -11,7 +11,6 @@ import { gameState } from './state.js';
 import { updateStatsPanel, setStatsVisibility, setFollowupQuestions, setInterviewRoles, playPreludeInterlude, resetStatsFinalization } from './ui.js';
 import { isAiConfigured } from './aiClient.js';
 import { followupQuestions as baseFollowupQuestions } from '../data/followupQuestions.js';
-import { readingArticles } from '../data/readingArticles.js';
 
 const LANGUAGE_STORAGE_KEY = 'newsgame-lang';
 const OVERRIDES_STORAGE_KEY = 'newsgame-overrides';
@@ -319,9 +318,8 @@ function setupTelemetry() {
 }
 
 function pickRandomArticle() {
-    if (!Array.isArray(readingArticles) || !readingArticles.length) return null;
-    const index = Math.floor(Math.random() * readingArticles.length);
-    return readingArticles[index] || null;
+    // 主分支不包含阅读材料，实验版见 experiment 分支
+    return null;
 }
 
 function getArticleTypeFromId(articleId) {
@@ -399,11 +397,8 @@ function chooseBalancedComboKey(combos) {
     return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
-function pickArticleByType(articleType) {
-    const target = articleType === 'ai_news' ? 'ai_news' : 'human_news';
-    const matched = readingArticles.filter((item) => getArticleTypeFromId(item?.id) === target);
-    if (!matched.length) return pickRandomArticle();
-    return matched[Math.floor(Math.random() * matched.length)];
+function pickArticleByType() {
+    return null;
 }
 
 function getForcedComboByCode(code) {
@@ -482,144 +477,6 @@ function decideExperimentAssignment({ forcedVariant, forcedComboCode, aiConfigur
     };
 }
 
-function escapeHtml(text) {
-    return String(text || '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
-}
-
-function resolveRelativePath(basePath, targetPath) {
-    if (!targetPath) return '';
-    if (/^(https?:)?\/\//.test(targetPath) || targetPath.startsWith('/')) {
-        return targetPath;
-    }
-    const baseParts = String(basePath || '').split('/').filter(Boolean);
-    if (baseParts.length) baseParts.pop();
-    const targetParts = String(targetPath).split('/').filter(Boolean);
-    const stack = [...baseParts];
-    targetParts.forEach((part) => {
-        if (part === '.') return;
-        if (part === '..') {
-            if (stack.length) stack.pop();
-            return;
-        }
-        stack.push(part);
-    });
-    return stack.join('/');
-}
-
-function renderMarkdownToHtml(markdown, basePath = '') {
-    const lines = String(markdown || '').replace(/\r\n/g, '\n').split('\n');
-    const html = [];
-    let inList = false;
-
-    const closeList = () => {
-        if (!inList) return;
-        html.push('</ul>');
-        inList = false;
-    };
-
-    for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line) {
-            closeList();
-            continue;
-        }
-
-        const imageMatch = line.match(/^!\[(.*?)\]\((.*?)\)$/);
-        if (imageMatch) {
-            closeList();
-            const alt = escapeHtml(imageMatch[1] || '');
-            const resolved = resolveRelativePath(basePath, imageMatch[2] || '');
-            const src = escapeHtml(resolved);
-            html.push(`<p><img src="${src}" alt="${alt}" class="reading-image" /></p>`);
-            continue;
-        }
-
-        if (line.startsWith('- ') || line.startsWith('* ')) {
-            if (!inList) {
-                html.push('<ul>');
-                inList = true;
-            }
-            html.push(`<li>${escapeHtml(line.slice(2).trim())}</li>`);
-            continue;
-        }
-
-        if (line.startsWith('### ')) {
-            closeList();
-            html.push(`<h3>${escapeHtml(line.slice(4).trim())}</h3>`);
-            continue;
-        }
-        if (line.startsWith('## ')) {
-            closeList();
-            html.push(`<h2>${escapeHtml(line.slice(3).trim())}</h2>`);
-            continue;
-        }
-        if (line.startsWith('# ')) {
-            closeList();
-            html.push(`<h1>${escapeHtml(line.slice(2).trim())}</h1>`);
-            continue;
-        }
-
-        closeList();
-        html.push(`<p>${escapeHtml(line)}</p>`);
-    }
-    closeList();
-    return html.join('\n');
-}
-
-async function loadArticleMarkdown(article) {
-    if (!article?.markdownPath) return '';
-    try {
-        const response = await fetch(article.markdownPath, { cache: 'no-store' });
-        if (!response.ok) return '';
-        return await response.text();
-    } catch {
-        return '';
-    }
-}
-
-function showReadingModal(article) {
-    return new Promise((resolve) => {
-        const modal = document.getElementById('reading-modal');
-        const titleEl = document.getElementById('reading-title');
-        const bodyEl = document.getElementById('reading-body');
-        const doneBtn = document.getElementById('reading-done-btn');
-        if (!modal || !titleEl || !bodyEl || !doneBtn || !article) {
-            resolve(0);
-            return;
-        }
-        titleEl.textContent = '加载中...';
-        bodyEl.textContent = '';
-        modal.style.display = 'flex';
-        loadArticleMarkdown(article).then((markdown) => {
-            const content = markdown || '';
-            const firstLine = content.split('\n').map((s) => s.trim()).find(Boolean) || '';
-            titleEl.textContent = firstLine || '阅读材料';
-            bodyEl.innerHTML = renderMarkdownToHtml(content, article.markdownPath || '');
-            const startedAt = Date.now();
-            const onDone = () => {
-                doneBtn.removeEventListener('click', onDone);
-                modal.style.display = 'none';
-                resolve(Math.max(0, Date.now() - startedAt));
-            };
-            doneBtn.addEventListener('click', onDone);
-        }).catch(() => {
-            titleEl.textContent = '阅读材料';
-            bodyEl.textContent = '加载失败，请刷新页面重试。';
-            const onDone = () => {
-                doneBtn.removeEventListener('click', onDone);
-                modal.style.display = 'none';
-                resolve(0);
-            };
-            doneBtn.addEventListener('click', onDone);
-        });
-    });
-}
-
 /**
  * 初始化应用
  */
@@ -659,23 +516,7 @@ function init() {
         const effectiveAiEnabled = !!assignment.aiEnabled;
         gameState.setAiEnabled(effectiveAiEnabled);
 
-        const article = assignment.article;
-        let readingAssignmentData = null;
-        if (article) {
-            const readingMs = await showReadingModal(article);
-            const articleType = getArticleTypeFromId(article.id) || getArticleTypeFromSource(article.source) || '';
-            const assignmentKey = getComboKey(effectiveAiEnabled, articleType || 'human_news');
-            readingAssignmentData = {
-                id: article.id,
-                source: article.source,
-                markdownPath: article.markdownPath || '',
-                readingMs,
-                articleType,
-                assignmentKey,
-                assignmentMode: assignment.mode || '',
-                comboCode: assignment.comboCode || ''
-            };
-        }
+        const readingAssignmentData = null;
 
         await playPreludeInterlude();
         // 初始化游戏路由
